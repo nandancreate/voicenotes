@@ -1,22 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Note, Subject, SubjectColor } from '@voicenotes/shared';
-import { SUBJECT_COLOR_MAP } from '@/data/sampleData';
-import { ApiError, createNote, getNotes, getSubjects } from '@/lib/api';
+import type { Exam, Note } from '@voicenotes/shared';
+import {
+  ApiError,
+  createNote,
+  getCurrentUser,
+  getExams,
+  getNotes,
+  logout,
+} from '@/lib/api';
+import { MicButton3D } from './MicButton3D';
+import { ThemeToggle } from './ThemeToggle';
 import styles from './HomeWeekView.module.css';
 
-const DAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
+const WEEK_DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 function isoDay(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -24,66 +24,35 @@ function isoDay(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function dateFromIsoDay(iso: string): Date {
-  const [year, month, day] = iso.split('-').map(Number);
-  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+function formatHeaderDate(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
-interface WeekColumn {
-  isoDate: string;
-  dateNumber: number;
-  dayName: string;
-  isToday: boolean;
+function daysUntil(isoDate: string): number {
+  const target = new Date(`${isoDate.slice(0, 10)}T00:00:00`);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((target.getTime() - todayStart.getTime()) / 86_400_000);
 }
 
-function buildWeekColumns(notes: Note[]): WeekColumn[] {
-  const today = new Date();
-  const todayIso = isoDay(today);
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+function formatDurationEstimate(body: string): string {
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const mins = Math.max(1, Math.round(words / 110));
+  return `${mins}m`;
+}
 
-  const columns = new Map<string, WeekColumn>();
-  for (let i = 0; i < 5; i += 1) {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + i);
-    const iso = isoDay(date);
-    columns.set(iso, {
-      isoDate: iso,
-      dateNumber: date.getDate(),
-      dayName: DAY_NAMES[date.getDay()] ?? '',
-      isToday: iso === todayIso,
-    });
+function initialsFromEmail(email: string): string {
+  const local = email.split('@')[0]?.trim() ?? '';
+  if (!local) return 'VN';
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
   }
-  // Any other day that has notes (weekends, older notes) gets a column too.
-  for (const note of notes) {
-    const iso = note.createdAt.slice(0, 10);
-    if (!columns.has(iso)) {
-      const date = dateFromIsoDay(iso);
-      columns.set(iso, {
-        isoDate: iso,
-        dateNumber: date.getDate(),
-        dayName: DAY_NAMES[date.getDay()] ?? '',
-        isToday: iso === todayIso,
-      });
-    }
-  }
-  return [...columns.values()].sort((a, b) =>
-    a.isoDate.localeCompare(b.isoDate),
-  );
-}
-
-function getSubjectColorClass(
-  subjectId: string | null,
-  subjectsById: Map<string, Subject>,
-  subjectName: string,
-): string {
-  const color: SubjectColor =
-    (subjectId ? subjectsById.get(subjectId)?.color : undefined) ??
-    SUBJECT_COLOR_MAP[subjectName] ??
-    'blue';
-  if (color === 'coral') return styles.cardCoral ?? '';
-  if (color === 'lime') return styles.cardLime ?? '';
-  return styles.cardBlue ?? '';
+  return local.slice(0, 2).toUpperCase();
 }
 
 interface HomeWeekViewProps {
@@ -92,89 +61,116 @@ interface HomeWeekViewProps {
 
 export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
   const router = useRouter();
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [userEmail, setUserEmail] = useState('');
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loading, setLoading] = useState(!initialEmpty);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState('');
-  const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
-  const subjectsById = useMemo(
-    () => new Map(subjects.map((subject) => [subject.id, subject])),
-    [subjects],
-  );
-
-  const handleError = useCallback(
-    (err: unknown) => {
-      if (err instanceof ApiError && err.status === 401) {
-        router.replace('/login');
-        return;
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.focus();
       }
-      setLoadError(
-        err instanceof ApiError
-          ? err.message
-          : 'Your notes could not be loaded.',
-      );
-    },
-    [router],
-  );
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (initialEmpty) return;
     let cancelled = false;
     setLoading(true);
     setLoadError('');
-    Promise.all([getNotes(), getSubjects()])
-      .then(([fetchedNotes, fetchedSubjects]) => {
+    Promise.all([
+      getNotes(),
+      getExams().catch(() => [] as Exam[]),
+      getCurrentUser().catch(() => null),
+    ])
+      .then(([fetchedNotes, fetchedExams, currentUser]) => {
         if (cancelled) return;
         setNotes(fetchedNotes);
-        setSubjects(fetchedSubjects);
+        setExams(fetchedExams);
+        if (currentUser) setUserEmail(currentUser.email);
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setLoading(false);
-        handleError(err);
+        setLoadError(
+          err instanceof ApiError && err.status === 401
+            ? 'Authentication required. Please log in.'
+            : 'Your notes could not be loaded.',
+        );
       });
     return () => {
       cancelled = true;
     };
-  }, [initialEmpty, reloadKey, handleError]);
+  }, [initialEmpty, reloadKey]);
 
   const filteredNotes = useMemo(() => {
     if (initialEmpty) return [];
     const normalized = query.trim().toLowerCase();
     return notes.filter((note) => {
-      const matchesSubject =
-        selectedSubjectId === '' || note.subjectId === selectedSubjectId;
-      if (!matchesSubject) return false;
       if (!normalized) return true;
       return (
         note.title.toLowerCase().includes(normalized) ||
-        note.subject.toLowerCase().includes(normalized) ||
-        note.body.toLowerCase().includes(normalized)
+        note.body.toLowerCase().includes(normalized) ||
+        (note.subject ?? '').toLowerCase().includes(normalized)
       );
     });
-  }, [initialEmpty, notes, query, selectedSubjectId]);
+  }, [initialEmpty, notes, query]);
 
-  const weekColumns = useMemo(
-    () => buildWeekColumns(filteredNotes),
-    [filteredNotes],
-  );
+  const weekActivity = useMemo(() => {
+    const today = new Date();
+    const todayIso = isoDay(today);
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    const activeDates = new Set(notes.map((n) => n.createdAt.slice(0, 10)));
 
-  const notesByDay = useMemo(() => {
-    const map = new Map<string, Note[]>();
-    for (const note of filteredNotes) {
-      const dayKey = note.createdAt.slice(0, 10);
-      const list = map.get(dayKey) ?? [];
-      list.push(note);
-      map.set(dayKey, list);
+    return WEEK_DAY_LETTERS.map((letter, idx) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + idx);
+      const iso = isoDay(d);
+      return {
+        iso,
+        letter,
+        isToday: iso === todayIso,
+        completed: activeDates.has(iso),
+      };
+    });
+  }, [notes]);
+
+  const streakCount = useMemo(() => {
+    const activeDates = new Set(notes.map((n) => n.createdAt.slice(0, 10)));
+    let count = 0;
+    const cursor = new Date();
+    for (let i = 0; i < 30; i += 1) {
+      const iso = isoDay(cursor);
+      if (activeDates.has(iso)) {
+        count += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      } else if (i === 0) {
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
     }
-    return map;
-  }, [filteredNotes]);
+    return count;
+  }, [notes]);
+
+  const upcomingExams = useMemo(() => {
+    return [...exams]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 3);
+  }, [exams]);
 
   async function handleNewNote() {
     if (creating) return;
@@ -197,140 +193,243 @@ export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
     }
   }
 
-  const hasActiveFilter = query.trim() !== '' || selectedSubjectId !== '';
+  const hasActiveFilter = query.trim() !== '';
+  const todayLabel = useMemo(() => formatHeaderDate(new Date()), []);
 
   return (
     <div className={styles.page}>
-      <header className={styles.topBar}>
-        <Link href="/" className={styles.brand}>
-          VoiceNotes
-        </Link>
+      <header className={styles.header}>
+        <div className={styles.headerLeft}>
+          <span className={styles.dateLabel}>{todayLabel}</span>
+          <h1 className={styles.greeting}>Your week</h1>
+        </div>
 
-        <nav className={styles.topNav} aria-label="Main navigation">
-          <Link href="/exams" className={styles.navLink}>
-            Exams
-          </Link>
-          <div className={styles.searchWrap}>
-            <label htmlFor="home-subject-filter">Subject</label>
-            <select
-              id="home-subject-filter"
-              className={styles.subjectSelect}
-              value={selectedSubjectId}
-              onChange={(e) => setSelectedSubjectId(e.target.value)}
-            >
-              <option value="">All subjects</option>
-              {subjects.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.searchWrap}>
-            <label htmlFor="home-search-notes" className={styles.srOnly}>
-              Search notes
-            </label>
-            <input
-              id="home-search-notes"
-              type="search"
-              className={styles.searchInput}
-              placeholder="Search notes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+        <div className={styles.headerRight}>
+          <nav className={styles.desktopNav} aria-label="Main navigation">
+            <Link href="/exams" className="btn btn-outline">
+              Exams
+            </Link>
+            <MicButton3D
+              label="Record a note"
+              size="md"
+              disabled={creating}
+              onClick={() => {
+                void handleNewNote();
+              }}
             />
+          </nav>
+          <ThemeToggle />
+          <div className={styles.avatarWrap}>
+            <button
+              type="button"
+              className={styles.avatar}
+              aria-label={
+                userEmail ? `Account: ${userEmail}` : 'Account menu'
+              }
+              aria-expanded={accountMenuOpen}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
+            >
+              {userEmail ? initialsFromEmail(userEmail) : 'VN'}
+            </button>
+            {accountMenuOpen && (
+              <div className={styles.accountMenu} role="dialog" aria-label="Account">
+                <span className={styles.accountEmail}>
+                  {userEmail || 'Signed in'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    void logout().finally(() => {
+                      router.push('/login');
+                      router.refresh();
+                    });
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
           </div>
-        </nav>
+        </div>
       </header>
 
-      <section className={styles.hero} aria-label="This week">
-        <h1 className={styles.headline}>Your week</h1>
+      <div className={styles.searchRow}>
+        <div className={styles.searchWrap}>
+          <label htmlFor="home-search-notes" className="sr-only">
+            Search notes
+          </label>
+          <input
+            ref={searchRef}
+            id="home-search-notes"
+            type="search"
+            className={`input ${styles.searchInput}`}
+            placeholder="Search notes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <span className={styles.shortcutHint} aria-hidden="true">
+            ⌘K
+          </span>
+        </div>
+      </div>
 
-        <div className={styles.heroMeta}>
-          <p className={styles.streakText}>
-            {initialEmpty || (!loading && notes.length === 0)
-              ? 'Record your first note to start a streak.'
-              : `${notes.length} saved note${notes.length === 1 ? '' : 's'}. Tap a note to keep editing.`}
-          </p>
+      {/* Streak Module */}
+      <section className={styles.streakCard} aria-label="Study streak">
+        <div className={styles.streakTop}>
+          <span className={styles.streakCount}>
+            {streakCount} day study streak
+          </span>
+          <span className={`pill ${streakCount > 0 ? 'pill-sage' : ''}`}>
+            {streakCount > 0 ? 'On track' : 'Start today'}
+          </span>
+        </div>
+
+        <div className={styles.streakGrid}>
+          {weekActivity.map((day) => (
+            <div key={day.iso} className={styles.streakDay}>
+              <span className={styles.streakDayLetter}>{day.letter}</span>
+              <span
+                className={`${styles.streakCell} ${
+                  day.completed
+                    ? styles.streakCellCompleted
+                    : day.isToday
+                      ? styles.streakCellToday
+                      : ''
+                }`}
+                aria-label={`${day.iso}: ${day.completed ? 'completed' : 'not yet'}`}
+              >
+                {day.completed ? '✓' : ''}
+              </span>
+            </div>
+          ))}
         </div>
       </section>
 
-      {loading ? (
-        <p className={styles.emptyState}>Loading your notes…</p>
-      ) : loadError ? (
-        <div className={styles.emptyState}>
-          <p role="alert">{loadError}</p>
-          <button
-            type="button"
-            className={styles.retryButton}
-            onClick={() => setReloadKey((key) => key + 1)}
-          >
-            Try again
-          </button>
+      {/* Upcoming Exams */}
+      {upcomingExams.length > 0 && (
+        <section className={styles.section} aria-label="Upcoming exams">
+          <div className={styles.sectionHeader}>
+            <h2 className="micro-label">Upcoming exams</h2>
+            <Link href="/exams" className={styles.sectionLink}>
+              Manage
+            </Link>
+          </div>
+          <div className={styles.examsStack}>
+            {upcomingExams.map((exam, idx) => {
+              const delta = daysUntil(exam.date);
+              const dLabel = delta >= 0 ? `D-${delta}` : 'Past';
+              return (
+                <article key={exam.id} className={styles.examCard}>
+                  <div className={styles.examInfo}>
+                    <span className={styles.examCourse}>{exam.subject}</span>
+                    <span className={styles.examTitle}>
+                      {exam.noteCount === 1
+                        ? '1 note to review'
+                        : `${exam.noteCount ?? 0} notes to review`}
+                    </span>
+                  </div>
+                  <span
+                    className={`pill ${idx === 0 && delta >= 0 ? 'pill-vermilion' : ''}`}
+                  >
+                    {dLabel}
+                  </span>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Recent Notes */}
+      <section className={styles.section} aria-label="Recent notes">
+        <div className={styles.sectionHeader}>
+          <h2 className="micro-label">Recent notes</h2>
+          {notes.length > 0 && (
+            <span className="micro-label">{notes.length} total</span>
+          )}
         </div>
-      ) : filteredNotes.length === 0 ? (
-        <p className={styles.emptyState}>
-          {hasActiveFilter
-            ? 'No notes match your search.'
-            : 'No notes yet. Tap the red button below to record your first lecture note.'}
-        </p>
-      ) : (
-        <main className={styles.weekGrid} aria-label="This week notes">
-          {weekColumns.map((day) => {
-            const dayNotes = notesByDay.get(day.isoDate) ?? [];
-            return (
-              <section
-                key={day.isoDate}
-                className={
-                  day.isToday ? styles.dayColumnToday : styles.dayColumn
-                }
-                aria-label={`${day.dayName} ${day.dateNumber}`}
+
+        {loading ? (
+          <div className={styles.stateCard}>
+            <p className={styles.stateText}>Loading your notes…</p>
+          </div>
+        ) : loadError ? (
+          <div className={styles.stateCard}>
+            <p role="alert" className={styles.errorText}>
+              {loadError}
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setReloadKey((key) => key + 1)}
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredNotes.length === 0 ? (
+          <div className={styles.stateCard}>
+            <p className={styles.stateText}>
+              {hasActiveFilter
+                ? 'No notes match your search.'
+                : 'No notes yet. Tap Record to capture your first lecture.'}
+            </p>
+          </div>
+        ) : (
+          <div className={styles.notesContainer}>
+            {filteredNotes.map((note) => (
+              <Link
+                key={note.id}
+                href={`/notes/${note.id}`}
+                className={styles.noteRow}
               >
-                <div className={styles.dayNumber}>{day.dateNumber}</div>
-                <div className={styles.dayLabel}>{day.dayName}</div>
-
-                <div className={styles.cardsStack}>
-                  {dayNotes.map((note) => (
-                    <Link
-                      key={note.id}
-                      href={`/notes/${note.id}`}
-                      className={`${styles.noteCard} ${getSubjectColorClass(note.subjectId, subjectsById, note.subject)} ${styles.noteCardMedium ?? ''}`}
-                    >
-                      <span className={styles.noteTitle}>{note.title}</span>
-                      <span className={styles.noteSubject}>
-                        {note.subject || 'No subject'}
-                      </span>
-                    </Link>
-                  ))}
+                <div className={styles.noteMain}>
+                  <span className={styles.noteTitle}>{note.title}</span>
+                  <span className={styles.noteSummary}>
+                    {note.body.trim() || 'Empty note — tap to start speaking'}
+                  </span>
                 </div>
-              </section>
-            );
-          })}
-        </main>
-      )}
+                <div className={styles.noteMeta}>
+                  <span className="pill">{note.subject || 'General'}</span>
+                  <span className={styles.noteDuration}>
+                    {formatDurationEstimate(note.body)}{' '}
+                    <span className={styles.noteArrow} aria-hidden="true">
+                      ↗
+                    </span>
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
 
-      {createError && (
-        <p className={styles.errorText} role="alert">
-          {createError}
-        </p>
-      )}
+        {createError && (
+          <p role="alert" className={styles.errorText}>
+            {createError}
+          </p>
+        )}
+      </section>
 
-      <footer className={styles.recordBar}>
-        <button
-          type="button"
-          className={styles.recordButton}
-          aria-label="New note"
-          onClick={handleNewNote}
+      {/* Mobile 3-item Bottom Nav */}
+      <nav className={styles.bottomNav} aria-label="Mobile navigation">
+        <Link
+          href="/"
+          className={`${styles.bottomNavItem} ${styles.bottomNavItemActive}`}
+        >
+          Home
+        </Link>
+        <MicButton3D
+          label="Record a note"
+          size="md"
           disabled={creating}
+          onClick={() => {
+            void handleNewNote();
+          }}
         />
-        <div className={styles.recordCopy}>
-          <span className={styles.recordTitle}>
-            {creating ? 'Creating note…' : 'New note'}
-          </span>
-          <span className={styles.recordSubtitle}>
-            Speak and it types for you
-          </span>
-        </div>
-      </footer>
+        <Link href="/exams" className={styles.bottomNavItem}>
+          Exams
+        </Link>
+      </nav>
     </div>
   );
 }

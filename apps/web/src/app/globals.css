@@ -1,29 +1,52 @@
+/* ==== VoiceNotes Minimalist Editorial Design System ==== */
 :root {
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --ink: #14171f;
-  --ink-muted: #5a606e;
-  --border: #14171f;
-  --border-subtle: #d6d9e0;
-  --record-red: #e5391f;
-  --coral: #ffd3c7;
-  --blue: #cfe4ff;
-  --lime: #d5f25c;
+  --paper: #F7F6F2;
+  --surface: #FFFFFF;
+  --subtle: #F1EFEA;
+  --hairline: #E6E3DC;
+  --ink: #161614;
+  --muted: #6E6B64;
+  --faint: #A19D94;
 
-  --font-heading: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-ui: 'Instrument Sans', system-ui, sans-serif;
-  --font-note: 'Source Serif 4', Georgia, serif;
+  /* Functional accents */
+  --vermilion: #D94326;
+  --vermilion-soft: #FDF1EE;
+  --sage: #2B6B4F;
+  --sage-soft: #EEF6F2;
+
+  /* Toggle inactive track */
+  --toggle-off: #E2DFD8;
+
+  /* Typography */
+  --font-display: var(--font-serif), 'Instrument Serif', Georgia, serif;
+  --font-body: var(--font-sans), 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-data: var(--font-mono), 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Radii & Shadows */
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+  --shadow-shell: 0 1px 2px rgba(22, 22, 20, 0.04);
+  --transition-fast: 150ms ease;
+  --ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-modal: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171f;
-    --surface: #1c202b;
-    --ink: #ffffff;
-    --ink-muted: #a6adbd;
-    --border: #ffffff;
-    --border-subtle: #323846;
-  }
+html[data-theme="dark"] {
+  --paper: #111110;
+  --surface: #1A1A18;
+  --subtle: #22221F;
+  --hairline: #2A2A27;
+  --ink: #F2F0EB;
+  --muted: #9E9B93;
+  --faint: #6E6B64;
+  --vermilion: #E85A3D;
+  --vermilion-soft: #2E1A16;
+  --sage: #4EA87E;
+  --sage-soft: #17261F;
+  --toggle-off: #353531;
+  --shadow-shell: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 *,
@@ -36,11 +59,18 @@
 
 html,
 body {
-  background-color: var(--bg);
+  background-color: var(--paper);
   color: var(--ink);
-  font-family: var(--font-ui);
+  font-family: var(--font-body);
+  font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
 button,
@@ -51,11 +81,260 @@ select {
   color: inherit;
 }
 
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--record-red);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* ==== Typography Primitives ==== */
+.font-serif {
+  font-family: var(--font-display);
+}
+
+.font-sans {
+  font-family: var(--font-body);
+}
+
+.font-mono,
+.mono {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.micro-label {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* ==== Shared Surface & Card Primitives ==== */
+.surface-card {
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-shell);
+}
+
+/* ==== Shared Button Primitives ==== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    transform 95ms ease-out,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background-color: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.btn-outline {
+  background-color: var(--surface);
+  color: var(--ink);
+  border-color: var(--hairline);
+}
+
+.btn-outline:hover:not(:disabled) {
+  border-color: rgba(22, 22, 20, 0.35);
+  background-color: var(--subtle);
+}
+
+.btn-vermilion {
+  background-color: var(--vermilion);
+  color: #FFFFFF;
+  border-color: var(--vermilion);
+}
+
+.btn-vermilion:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+/* ==== Shared Pill & Badge Primitives ==== */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  background-color: var(--subtle);
+  color: var(--muted);
+  border: 1px solid var(--hairline);
+}
+
+.pill-sage {
+  background-color: var(--sage-soft);
+  color: var(--sage);
+  border-color: transparent;
+}
+
+.pill-vermilion {
+  background-color: var(--vermilion-soft);
+  color: var(--vermilion);
+  border-color: transparent;
+}
+
+/* ==== Shared Input Primitive ==== */
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-family: var(--font-body);
+  font-size: 15px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background-color: var(--surface);
+  color: var(--ink);
+  transition: border-color var(--transition-fast);
+}
+
+.input::placeholder {
+  color: var(--faint);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+/* ==== Shared Segmented Control ==== */
+.segmented-control {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  background-color: var(--subtle);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-full);
+  gap: 2px;
+}
+
+.segmented-button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    transform 95ms ease-out,
+    background-color 200ms var(--ease-tactile),
+    color 150ms ease;
+}
+
+.segmented-button:active {
+  transform: scale(0.97);
+}
+
+.segmented-button:hover {
+  color: var(--ink);
+}
+
+.segmented-button.active {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-shell);
+}
+
+/* ==== Functional Recording Animations ==== */
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@keyframes waveBar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes statusFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

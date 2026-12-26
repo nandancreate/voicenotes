@@ -1,56 +1,155 @@
-.page {
+.shell {
   min-height: 100vh;
   width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 28px 40px 32px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }
 
-.topBar {
+/* Left Column (Desktop) */
+.leftPane {
+  background-color: var(--paper);
+  border-right: 1px solid var(--hairline);
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.brandMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.brandDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background-color: var(--vermilion);
+}
+
+.heroBlock {
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.heroHeadline {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 4vw, 52px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.heroSubcopy {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.specimenCard {
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  padding: 20px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-shell);
+}
+
+.specimenHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.brand {
-  font-family: var(--font-heading);
+.specimenTitle {
+  font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
   color: var(--ink);
-  text-decoration: none;
 }
 
-.card {
+.specimenList {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Right Column / Mobile Single Column */
+.rightPane {
+  background-color: var(--surface);
+  padding: 36px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.authBox {
   width: 100%;
-  max-width: 440px;
-  margin: 40px auto 0;
-  padding: 16px 0 32px;
+  max-width: 384px;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-.heading {
-  font-family: var(--font-heading);
-  font-size: clamp(36px, 4.2vw, 48px);
-  font-weight: 700;
-  line-height: 1.06;
-  letter-spacing: -0.03em;
+.mobileLogoWrap {
+  display: none;
+}
+
+.authHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.authHeading {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 1.08;
   color: var(--ink);
 }
 
-.subtitle {
-  font-size: 16px;
-  color: var(--ink-muted);
+.authSubtitle {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.ssoStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dividerLine {
+  flex: 1;
+  height: 1px;
+  background-color: var(--hairline);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .field {
@@ -60,56 +159,36 @@
 }
 
 .label {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.input {
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 16px;
+.paperInput {
+  background-color: var(--paper);
 }
 
 .errorText {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--record-red);
-}
-
-.submitButton {
-  width: 100%;
-  min-height: 48px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--vermilion);
 }
 
 .switchRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 15px;
-  color: var(--ink-muted);
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
-.switchButton {
+.switchBtn {
   background: none;
   border: 0;
-  padding: 8px 4px;
   min-height: 44px;
-  font-size: 15px;
+  padding: 0 4px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
   text-decoration: underline;
@@ -117,8 +196,53 @@
   cursor: pointer;
 }
 
-@media (max-width: 640px) {
-  .page {
-    padding: 18px 16px 24px;
+.privacyNote {
+  text-align: center;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+@media (max-width: 899px) {
+  .shell {
+    grid-template-columns: 1fr;
+    background-color: var(--paper);
+  }
+
+  .leftPane {
+    display: none;
+  }
+
+  .rightPane {
+    background-color: var(--paper);
+    justify-content: flex-start;
+    padding: 28px 20px 40px;
+  }
+
+  .mobileLogoWrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .logoCircle {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-full);
+    background-color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .logoDot {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background-color: var(--vermilion);
+  }
+
+  .paperInput {
+    background-color: var(--surface);
   }
 }

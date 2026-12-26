@@ -1,36 +1,42 @@
-import type { Metadata } from 'next';
-import {
-  Bricolage_Grotesque,
-  Instrument_Sans,
-  Source_Serif_4,
-} from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { DM_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
-const bricolage = Bricolage_Grotesque({
+const instrumentSerif = Instrument_Serif({
   subsets: ['latin'],
-  weight: ['600', '700', '800'],
-  variable: '--font-heading',
+  weight: ['400'],
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
   display: 'swap',
 });
 
-const instrument = Instrument_Sans({
+const dmSans = DM_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
-  variable: '--font-ui',
+  variable: '--font-sans',
   display: 'swap',
 });
 
-const sourceSerif = Source_Serif_4({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
-  variable: '--font-note',
+  variable: '--font-mono',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
   title: 'VoiceNotes',
-  description: 'Speak, get a clean, organised note.',
+  description: 'Speak your lectures. Keep the clarity.',
+  icons: {
+    icon: '/favicon.svg',
+  },
 };
+
+export const viewport: Viewport = {
+  themeColor: '#F7F6F2',
+};
+
+const themeInitScript = `try{var t=localStorage.getItem('voicenotes-theme');if(t==='dark'){document.documentElement.dataset.theme='dark';}}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -40,8 +46,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${bricolage.variable} ${instrument.variable} ${sourceSerif.variable}`}
+      suppressHydrationWarning
+      className={`${instrumentSerif.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

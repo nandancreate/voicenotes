@@ -81,6 +81,28 @@ export function register(email: string, password: string): Promise<void> {
   );
 }
 
+const AuthMeSchema = z.object({
+  user: z.object({
+    id: z.string(),
+    email: z.string(),
+    createdAt: z.string(),
+  }),
+});
+
+export function getCurrentUser(): Promise<{
+  id: string;
+  email: string;
+  createdAt: string;
+}> {
+  return request('/api/auth/me', { method: 'GET' }, (data) =>
+    AuthMeSchema.parse(data).user,
+  );
+}
+
+export function logout(): Promise<void> {
+  return request('/api/auth/logout', { method: 'POST' }, () => undefined);
+}
+
 export function getNotes(): Promise<Note[]> {
   return request('/api/notes', { method: 'GET' }, (data) =>
     NotesResponseSchema.parse(data).notes,
@@ -167,10 +189,13 @@ export function deleteNote(id: string): Promise<void> {
   return request(`/api/notes/${id}`, { method: 'DELETE' }, () => undefined);
 }
 
-export async function getCleanup(id: string): Promise<string> {
+export async function getCleanup(
+  id: string,
+  mode: 'outline' | 'concise' | 'qa' = 'outline',
+): Promise<string> {
   return request(
     `/api/notes/${id}/cleanup`,
-    { method: 'POST' },
+    { method: 'POST', body: JSON.stringify({ mode }) },
     (data) => {
       const parsed = z.object({ cleanedBody: z.string() }).parse(data);
       return parsed.cleanedBody;
@@ -235,4 +260,26 @@ export async function deleteShareLink(id: string) {
     { method: 'DELETE' },
     () => undefined,
   );
+}
+
+export async function getSpeakAudioUrl(
+  id: string,
+  lang?: string,
+): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/notes/${id}/speak`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(lang ? { lang } : {}),
+    });
+  } catch {
+    return null;
+  }
+  if (res.status === 204 || !res.ok) {
+    return null;
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
 }

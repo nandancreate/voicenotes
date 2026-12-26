@@ -163,13 +163,19 @@ authRouter.post('/login', loginLimiter, async (req, res) => {
   const { email, password } = parsed.data;
   const emailKey = `${email}|${req.ip ?? 'unknown'}`;
   const user = await UserModel.findOne({ email });
-  if (!user) {
+  const legacyPassword = user?.get('password') as unknown;
+  const storedHash =
+    user?.passwordHash ||
+    (typeof legacyPassword === 'string' && legacyPassword.startsWith('$2')
+      ? legacyPassword
+      : '');
+  if (!user || !storedHash) {
     emailAttempts.record(emailKey);
     res.status(401).json({ error: 'Invalid email or password' });
     return;
   }
 
-  const matches = await bcrypt.compare(password, user.passwordHash);
+  const matches = await bcrypt.compare(password, storedHash);
   if (!matches) {
     emailAttempts.record(emailKey);
     res.status(401).json({ error: 'Invalid email or password' });

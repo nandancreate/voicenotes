@@ -1,3 +1,4 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { QuizResponseSchema, type QuizQuestion } from '@voicenotes/shared';
 
 export class AiNotConfiguredError extends Error {
@@ -14,6 +15,13 @@ export class AiUpstreamError extends Error {
   }
 }
 
+export class AiRateLimitError extends Error {
+  constructor() {
+    super('AI rate limit reached');
+    this.name = 'AiRateLimitError';
+  }
+}
+
 interface ChatCompletionChunk {
   choices?: Array<{ message?: { content?: unknown } }> | undefined;
 }
@@ -24,9 +32,16 @@ async function chatCompletion(system: string, user: string): Promise<string> {
   if (!apiKey || !model) {
     throw new AiNotConfiguredError();
   }
-  const baseUrl = (
-    process.env.AI_BASE_URL ?? 'https://api.openai.com/v1'
-  ).replace(/\/$/, '');
+  const defaultBaseUrl =
+    model.includes('gemini') ||
+    apiKey.startsWith('AIza') ||
+    apiKey.startsWith('AQ.')
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai'
+      : 'https://api.openai.com/v1';
+  const baseUrl = (process.env.AI_BASE_URL ?? defaultBaseUrl).replace(
+    /\/$/,
+    '',
+  );
 
   let res: Response;
   try {
@@ -68,20 +83,48 @@ async function chatCompletion(system: string, user: string): Promise<string> {
   return content;
 }
 
-const CLEANUP_SYSTEM_PROMPT = [
-  'You turn a messy lecture transcript into a clean study note.',
-  'Rules:',
+export type CleanupMode = 'outline' | 'concise' | 'qa';
+
+const BASE_CLEANUP_RULES = [
   '- Use ONLY facts, terms and numbers present in the transcript. Never add new facts.',
   '- Keep the note in the same language as the transcript, and keep technical terms and numbers exactly.',
   '- Remove filler words, false starts, repeated phrases and clearly off-topic chatter.',
   '- Apply spoken self-corrections ("Monday, no, Tuesday" becomes "Tuesday"; "four, no, five" becomes "five").',
-  '- Add punctuation, headings and bullet points where they help.',
+  '- Convert spoken punctuation words when used as punctuation (e.g. "comma" -> ",", "full stop"/"period" -> ".").',
+  '- Add proper punctuation and fix obvious dictation run-on sentences without changing the meaning.',
   '- If you are unsure whether something matters to the lecture, keep it.',
-  '- Return only the cleaned note text, with no explanation.',
-].join('\n');
+  '- Return only the cleaned note text, with no preamble or explanation.',
+];
 
-export async function cleanupNoteText(body: string): Promise<string> {
-  const cleaned = await chatCompletion(CLEANUP_SYSTEM_PROMPT, body);
+function promptForCleanupMode(mode: CleanupMode): string {
+  if (mode === 'concise') {
+    return [
+      'You turn a messy lecture transcript into a concise, well-punctuated summary paragraph (1 to 3 sentences).',
+      'Rules:',
+      ...BASE_CLEANUP_RULES,
+    ].join('\n');
+  }
+  if (mode === 'qa') {
+    return [
+      'You turn a lecture transcript into short study Q&A flashcards using "Q: ..." and "A: ..." lines.',
+      'Rules:',
+      ...BASE_CLEANUP_RULES,
+      '- Format each item as:\nQ: <question>\nA: <answer>',
+    ].join('\n');
+  }
+  return [
+    'You turn a messy lecture transcript into a clean structured study note with headings and bullet points.',
+    'Rules:',
+    ...BASE_CLEANUP_RULES,
+    '- Use short markdown headings (## Heading) and bullet points (- point) where helpful.',
+  ].join('\n');
+}
+
+export async function cleanupNoteText(
+  body: string,
+  mode: CleanupMode = 'outline',
+): Promise<string> {
+  const cleaned = await chatCompletion(promptForCleanupMode(mode), body);
   return cleaned.trim();
 }
 
@@ -114,4 +157,128 @@ export async function quizQuestionText(body: string): Promise<QuizQuestion[]> {
     .slice(0, 5)
     .map((q) => ({ question: q.question.trim(), answer: q.answer.trim() }))
     .filter((q) => q.question !== '' && q.answer !== '');
+}
+
+function wrapPcm16AsWav(pcm: Buffer, sampleRate = 24000): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * 2;
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+interface GeminiTtsResponse {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        inlineData?: { mimeType?: string; data?: string };
+      }>;
+    };
+  }>;
+}
+
+export interface SynthesizedSpeech {
+  audio: Buffer;
+  contentType: 'audio/wav' | 'audio/mpeg';
+}
+
+const EDGE_NEURAL_VOICES: Record<string, string> = {
+  'en-IN': 'en-IN-NeerjaNeural',
+  'en-US': 'en-US-AvaNeural',
+  'hi-IN': 'hi-IN-SwaraNeural',
+  'kn-IN': 'kn-IN-SapnaNeural',
+};
+
+async function synthesizeWithEdgeNeural(
+  text: string,
+  lang?: string,
+): Promise<SynthesizedSpeech> {
+  const voice = EDGE_NEURAL_VOICES[lang ?? 'en-IN'] ?? 'en-IN-NeerjaNeural';
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const { audioStream } = tts.toStream(text);
+  const chunks: Buffer[] = [];
+  for await (const chunk of audioStream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const audio = Buffer.concat(chunks);
+  if (audio.length === 0) {
+    throw new AiUpstreamError('Neural TTS returned no audio');
+  }
+  return { audio, contentType: 'audio/mpeg' };
+}
+
+export async function synthesizeNoteSpeech(
+  text: string,
+  lang?: string,
+): Promise<SynthesizedSpeech> {
+  const apiKey = process.env.AI_API_KEY;
+  if (apiKey) {
+    const ttsModel =
+      process.env.AI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      ttsModel,
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    let promptText = text;
+    let voiceName = 'Kore';
+    if (lang === 'kn-IN') {
+      promptText = `Read the following text aloud naturally in Kannada (India) with clear native Kannada pronunciation:\n\n${text}`;
+      voiceName = 'Aoede';
+    } else if (lang === 'hi-IN') {
+      promptText = `Read the following text aloud naturally in Hindi (India) with clear pronunciation:\n\n${text}`;
+    } else if (lang === 'en-IN') {
+      promptText = `Read the following text aloud naturally in Indian English:\n\n${text}`;
+    }
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
+            },
+          },
+        }),
+      });
+
+      if (res.ok) {
+        const parsed = (await res.json()) as GeminiTtsResponse;
+        const inline = parsed.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (inline?.data) {
+          const raw = Buffer.from(inline.data, 'base64');
+          if (inline.mimeType?.includes('wav')) {
+            return { audio: raw, contentType: 'audio/wav' };
+          }
+          const rateMatch = inline.mimeType?.match(/rate=(\d+)/);
+          const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+          return {
+            audio: wrapPcm16AsWav(raw, sampleRate),
+            contentType: 'audio/wav',
+          };
+        }
+      }
+    } catch {
+      // Fall through to Edge Neural TTS.
+    }
+  }
+
+  return synthesizeWithEdgeNeural(text, lang);
 }

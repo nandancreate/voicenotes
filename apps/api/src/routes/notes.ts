@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Router, type Response } from 'express';
 import mongoose from 'mongoose';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
 import {
   CreateNoteSchema,
   NoteQuerySchema,
@@ -13,9 +14,11 @@ import { SubjectModel } from '../models/Subject.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
   AiNotConfiguredError,
+  AiRateLimitError,
   AiUpstreamError,
   cleanupNoteText,
   quizQuestionText,
+  synthesizeNoteSpeech,
 } from '../lib/ai.js';
 
 export const notesRouter = Router();
@@ -383,12 +386,21 @@ async function findOwnNote(
   return { userId, note };
 }
 
+const CleanupBodySchema = z
+  .object({
+    mode: z.enum(['outline', 'concise', 'qa']).optional(),
+  })
+  .optional();
+
 notesRouter.post(
   '/:id/cleanup',
   cleanupRateLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const found = await findOwnNote(req, res);
     if (!found) return;
+
+    const parsedBody = CleanupBodySchema.safeParse(req.body);
+    const mode = parsedBody.success ? parsedBody.data?.mode ?? 'outline' : 'outline';
 
     const { body } = found.note;
     if (body.trim() === '') {
@@ -401,7 +413,7 @@ notesRouter.post(
     }
 
     try {
-      const cleanedBody = await cleanupNoteText(body);
+      const cleanedBody = await cleanupNoteText(body, mode);
       if (cleanedBody === '') {
         res.status(502).json({ error: 'The AI service failed. Try again.' });
         return;
@@ -440,6 +452,49 @@ notesRouter.post(
       }
       res.json({ questions });
     } catch (err: unknown) {
+      handleAiError(err, res);
+    }
+  },
+);
+
+const SpeakBodySchema = z
+  .object({
+    lang: z.enum(['en-IN', 'en-US', 'hi-IN', 'kn-IN']).optional(),
+  })
+  .optional();
+
+notesRouter.post(
+  '/:id/speak',
+  cleanupRateLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const found = await findOwnNote(req, res);
+    if (!found) return;
+
+    const parsedBody = SpeakBodySchema.safeParse(req.body);
+    const lang = parsedBody.success ? parsedBody.data?.lang : undefined;
+
+    const text = [found.note.title.trim(), found.note.body.trim()]
+      .filter(Boolean)
+      .join('. ');
+    if (text === '') {
+      res.status(400).json({ error: 'This note is empty.' });
+      return;
+    }
+    if (text.length > MAX_AI_NOTE_CHARS) {
+      res.status(413).json({ error: 'This note is too long to read aloud.' });
+      return;
+    }
+
+    try {
+      const { audio, contentType } = await synthesizeNoteSpeech(text, lang);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(audio.length));
+      res.send(audio);
+    } catch (err: unknown) {
+      if (err instanceof AiRateLimitError) {
+        res.status(204).send();
+        return;
+      }
       handleAiError(err, res);
     }
   },

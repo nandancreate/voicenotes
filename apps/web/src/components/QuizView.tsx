@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { Note, SubjectColor } from '@voicenotes/shared';
-import { SUBJECT_COLOR_MAP } from '@/data/sampleData';
-import { ApiError, getQuiz } from '@/lib/api';
+import type { Note } from '@voicenotes/shared';
+import { ApiError, getNote, getQuiz } from '@/lib/api';
 import styles from './QuizView.module.css';
 
 interface QuizQuestion {
@@ -13,18 +12,11 @@ interface QuizQuestion {
 }
 
 interface QuizViewProps {
-  note: Note;
+  noteId: string;
 }
 
-function getBadgeClass(subject: string): string {
-  const color: SubjectColor =
-    (SUBJECT_COLOR_MAP as Record<string, SubjectColor>)[subject] ?? 'blue';
-  if (color === 'blue') return styles.badgeBlue ?? '';
-  if (color === 'lime') return styles.badgeLime ?? '';
-  return '';
-}
-
-export function QuizView({ note }: QuizViewProps) {
+export function QuizView({ noteId }: QuizViewProps) {
+  const [note, setNote] = useState<Note | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,7 +27,9 @@ export function QuizView({ note }: QuizViewProps) {
     setLoading(true);
     setError('');
     try {
-      const fetched = await getQuiz(note.id);
+      const fetchedNote = await getNote(noteId);
+      setNote(fetchedNote);
+      const fetched = await getQuiz(noteId);
       setQuestions(fetched);
       setIndex(0);
       setShowAnswer(false);
@@ -52,7 +46,7 @@ export function QuizView({ note }: QuizViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [note.id]);
+  }, [noteId]);
 
   useEffect(() => {
     void loadQuestions();
@@ -63,29 +57,24 @@ export function QuizView({ note }: QuizViewProps) {
 
   return (
     <div className={styles.page}>
-      <header className={styles.topBar}>
-        <Link href={`/notes/${note.id}`} className={styles.backButton}>
-          Back to note
-        </Link>
-      </header>
+      <Link href={`/notes/${noteId}`} className={styles.backLink}>
+        ← Back to note
+      </Link>
 
       <main className={styles.content}>
-        <span className={`${styles.badge} ${getBadgeClass(note.subject)}`}>
-          {note.subject}
-        </span>
-        <h1 className={styles.heading}>Quiz: {note.title}</h1>
+        <span className="pill">{note?.subject || 'General'}</span>
+        <h1 className={styles.heading}>
+          Quiz: {note?.title || 'Loading…'}
+        </h1>
         {questions && questions.length > 0 ? (
           <p className={styles.progress}>
-            Question {index + 1} of {questions.length} — based only on
-            this note
+            Question {index + 1} of {questions.length} · Based only on this note
           </p>
         ) : null}
 
-        {loading ? (
-          <p className={styles.progress}>Loading quiz…</p>
-        ) : null}
+        {loading ? <p className={styles.progress}>Loading quiz…</p> : null}
         {error ? (
-          <p className={styles.progress} role="alert">
+          <p className={styles.progress} role="alert" style={{ color: 'var(--vermilion)' }}>
             {error}
           </p>
         ) : null}
@@ -100,12 +89,12 @@ export function QuizView({ note }: QuizViewProps) {
         )}
       </main>
 
-      <footer className={styles.actions}>
+      <footer className={styles.footer}>
         {!loading && !error && questions && current ? (
           !showAnswer ? (
             <button
               type="button"
-              className={styles.primaryButton}
+              className="btn btn-primary"
               onClick={() => setShowAnswer(true)}
             >
               Show answer
@@ -113,7 +102,7 @@ export function QuizView({ note }: QuizViewProps) {
           ) : !isLast ? (
             <button
               type="button"
-              className={styles.primaryButton}
+              className="btn btn-primary"
               onClick={() => {
                 setIndex((prev) => prev + 1);
                 setShowAnswer(false);
@@ -122,7 +111,7 @@ export function QuizView({ note }: QuizViewProps) {
               Next question
             </button>
           ) : (
-            <Link href={`/notes/${note.id}`} className={styles.primaryButton}>
+            <Link href={`/notes/${noteId}`} className="btn btn-primary">
               Done reviewing
             </Link>
           )

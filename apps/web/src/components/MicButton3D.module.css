@@ -1,0 +1,56 @@
+.button {
+  position: relative;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: opacity var(--transition-fast);
+}
+
+.button > * {
+  pointer-events: none;
+}
+
+.button:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.sizeMd {
+  width: 48px;
+  height: 48px;
+}
+
+.sizeLg {
+  width: 60px;
+  height: 60px;
+}
+
+.fallbackCircle {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background-color: var(--vermilion);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fallbackDot {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background-color: #FFFFFF;
+}
+
+.fallbackSquare {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background-color: #FFFFFF;
+}

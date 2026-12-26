@@ -1,155 +1,82 @@
 .page {
   min-height: 100vh;
   width: 100%;
-  max-width: 1280px;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 28px 40px 32px;
+  padding: 20px 20px 32px;
   display: flex;
   flex-direction: column;
+  gap: 20px;
 }
 
-.topBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.backButton {
+.backLink {
+  align-self: flex-start;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 18px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.backLink:hover {
   color: var(--ink);
-  background: transparent;
-  text-decoration: none;
-  cursor: pointer;
 }
 
 .content {
-  width: 100%;
-  max-width: 640px;
-  margin: 32px auto 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-}
-
-.badge {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #14171f;
-  background: var(--coral);
-  margin-bottom: 14px;
-}
-
-.badgeBlue {
-  background: var(--blue);
-}
-
-.badgeLime {
-  background: var(--lime);
+  gap: 14px;
 }
 
 .heading {
-  font-family: var(--font-heading);
-  font-size: clamp(32px, 4vw, 44px);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4.5vw, 40px);
+  font-weight: 400;
   line-height: 1.08;
-  letter-spacing: -0.03em;
   color: var(--ink);
-  margin-bottom: 8px;
 }
 
 .progress {
-  font-size: 16px;
-  color: var(--ink-muted);
-  margin-bottom: 24px;
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .questionCard {
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  padding: 24px 20px;
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  padding: 22px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-shadow: var(--shadow-shell);
+  margin-top: 6px;
 }
 
 .questionText {
-  font-family: var(--font-heading);
-  font-size: 22px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
   line-height: 1.25;
   color: var(--ink);
 }
 
 .answerBox {
-  border-top: 2px solid var(--border-subtle);
+  border-top: 1px solid var(--hairline);
   padding-top: 16px;
-  font-family: var(--font-note);
-  font-size: 19px;
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.65;
   color: var(--ink);
 }
 
-.actions {
-  width: 100%;
-  max-width: 640px;
-  margin: auto auto 0;
-  padding-top: 32px;
+.footer {
+  margin-top: auto;
+  padding-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.primaryButton {
-  width: 100%;
-  min-height: 48px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-
-.secondaryButton {
-  width: 100%;
-  min-height: 48px;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-
-@media (max-width: 640px) {
-  .page {
-    padding: 18px 16px 24px;
-  }
-
-  .content {
-    margin-top: 20px;
-  }
+  gap: 10px;
 }

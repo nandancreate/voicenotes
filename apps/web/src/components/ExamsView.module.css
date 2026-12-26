@@ -1,113 +1,59 @@
 .page {
   min-height: 100vh;
   width: 100%;
-  max-width: 1280px;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 28px 40px 32px;
+  padding: 20px 20px 40px;
   display: flex;
   flex-direction: column;
+  gap: 20px;
 }
 
-.topBar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  margin-bottom: 24px;
-}
-
-.backButton {
+.backLink {
+  align-self: flex-start;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 18px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  background: transparent;
-  text-decoration: none;
-  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.content {
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  flex: 1;
+.backLink:hover {
+  color: var(--ink);
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headerLeft {
   display: flex;
   flex-direction: column;
+  gap: 4px;
 }
 
 .heading {
-  font-family: var(--font-heading);
-  font-size: clamp(36px, 4.2vw, 48px);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 5vw, 42px);
+  font-weight: 400;
   line-height: 1.06;
-  letter-spacing: -0.03em;
   color: var(--ink);
-  margin-bottom: 20px;
-}
-
-.examList {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.examCard {
-  border-radius: 12px;
-  padding: 22px 20px;
-  color: #14171f;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cardBlue {
-  background: var(--blue);
-}
-
-.cardCoral {
-  background: var(--coral);
-}
-
-.cardLime {
-  background: var(--lime);
-}
-
-.examSubject {
-  font-family: var(--font-heading);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: #14171f;
-}
-
-.examMeta {
-  font-size: 16px;
-  color: #2f3542;
-  line-height: 1.4;
-}
-
-.streakReminder {
-  font-size: 16px;
-  color: var(--ink);
-  line-height: 1.45;
-  margin-bottom: 12px;
 }
 
 .addForm {
-  margin-top: 24px;
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
   padding: 20px;
-  border: 2px solid var(--border);
-  border-radius: 12px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-shadow: var(--shadow-shell);
 }
 
 .field {
@@ -117,79 +63,175 @@
 }
 
 .fieldLabel {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.input {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 16px;
+  font-family: var(--font-data);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
 }
 
 .formActions {
   display: flex;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.examList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.examCard {
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-shell);
+}
+
+.examTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.deleteExamButton {
-  align-self: flex-start;
-  border: 2px solid var(--record-red);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--record-red);
-  font-size: 14px;
-  font-weight: 600;
-  padding: 6px 14px;
-  min-height: 44px;
+.examTitle {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.examMeta {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.examBadges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 2x2 Reminder Toggles Grid */
+.togglesGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background-color: var(--paper);
   cursor: pointer;
+  min-height: 44px;
+  transition: transform 95ms ease-out, border-color 150ms ease;
+}
+
+.toggleRow:hover {
+  border-color: rgba(22, 22, 20, 0.35);
+}
+
+.toggleRow:active {
+  transform: scale(0.97);
+}
+
+.toggleLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: left;
+}
+
+.toggleTrack {
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background-color: var(--toggle-off);
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background-color 180ms ease;
+}
+
+.toggleTrackOn {
+  background-color: var(--ink);
+}
+
+.toggleThumb {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  transition: transform 180ms var(--ease-tactile), width 120ms ease;
+}
+
+.toggleRow:active .toggleThumb {
+  width: 20px;
+}
+
+.toggleTrackOn .toggleThumb {
+  transform: translateX(14px);
+}
+
+.toggleRow:active .toggleTrackOn .toggleThumb {
+  transform: translateX(10px);
+}
+
+.examFooter {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.deleteBtn {
+  background: none;
+  border: 0;
+  min-height: 36px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.deleteBtn:hover {
+  color: var(--vermilion);
+}
+
+.stateCard {
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  padding: 24px 20px;
+  color: var(--muted);
+  font-size: 15px;
 }
 
 .errorText {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--record-red);
+  font-size: 14px;
+  color: var(--vermilion);
+  font-weight: 500;
 }
 
-.footer {
-  width: 100%;
-  max-width: 640px;
-  margin: auto auto 0;
-  padding-top: 32px;
-}
-
-.primaryButton {
-  width: 100%;
-  min-height: 48px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.secondaryButton {
-  width: 100%;
-  min-height: 48px;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-@media (max-width: 640px) {
-  .page {
-    padding: 18px 16px 24px;
+@media (max-width: 440px) {
+  .togglesGrid {
+    grid-template-columns: 1fr;
   }
 }

@@ -9,5 +9,6 @@ build/
 coverage/
 playwright-report/
 test-results/
+.vercel/
 
 test-audio/

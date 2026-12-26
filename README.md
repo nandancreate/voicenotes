@@ -2,6 +2,26 @@
 
 A web app for college students who want notes without writing them. Speak, get a clean, organised note, revise from it.
 
+## Live App
+- **Web (Vercel):** https://note-voice-pi.vercel.app
+- **API (Render):** https://voicenotes-api.onrender.com/api/health
+
+## Screenshots
+
+### Home & Study Streak (Desktop)
+![Home Desktop](docs/screenshots/home-desktop.png)
+
+### Note Editor (Desktop)
+![Note Editor Desktop](docs/screenshots/note-editor-desktop.png)
+
+### Sign In (Desktop)
+![Sign In Desktop](docs/screenshots/login-desktop.png)
+
+### Mobile Views (Home & Exams)
+| Home (Mobile) | Exams (Mobile) |
+|---|---|
+| ![Home Mobile](docs/screenshots/home-mobile.png) | ![Exams Mobile](docs/screenshots/exams-mobile.png) |
+
 ## Where we are (26 December 2026, from the agent's reports)
 | Item | Status |
 |---|---|

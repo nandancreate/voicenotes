@@ -1,0 +1,195 @@
+.page {
+  min-height: 100vh;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 40px 32px;
+  display: flex;
+  flex-direction: column;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 24px;
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.content {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.heading {
+  font-family: var(--font-heading);
+  font-size: clamp(36px, 4.2vw, 48px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin-bottom: 20px;
+}
+
+.examList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.examCard {
+  border-radius: 12px;
+  padding: 22px 20px;
+  color: #14171f;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cardBlue {
+  background: var(--blue);
+}
+
+.cardCoral {
+  background: var(--coral);
+}
+
+.cardLime {
+  background: var(--lime);
+}
+
+.examSubject {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #14171f;
+}
+
+.examMeta {
+  font-size: 16px;
+  color: #2f3542;
+  line-height: 1.4;
+}
+
+.streakReminder {
+  font-size: 16px;
+  color: var(--ink);
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+
+.addForm {
+  margin-top: 24px;
+  padding: 20px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.formActions {
+  display: flex;
+  gap: 12px;
+}
+
+.deleteExamButton {
+  align-self: flex-start;
+  border: 2px solid var(--record-red);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--record-red);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.errorText {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--record-red);
+}
+
+.footer {
+  width: 100%;
+  max-width: 640px;
+  margin: auto auto 0;
+  padding-top: 32px;
+}
+
+.primaryButton {
+  width: 100%;
+  min-height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondaryButton {
+  width: 100%;
+  min-height: 48px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 18px 16px 24px;
+  }
+}

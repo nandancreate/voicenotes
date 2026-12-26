@@ -1,0 +1,61 @@
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --ink: #14171f;
+  --ink-muted: #5a606e;
+  --border: #14171f;
+  --border-subtle: #d6d9e0;
+  --record-red: #e5391f;
+  --coral: #ffd3c7;
+  --blue: #cfe4ff;
+  --lime: #d5f25c;
+
+  --font-heading: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-ui: 'Instrument Sans', system-ui, sans-serif;
+  --font-note: 'Source Serif 4', Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171f;
+    --surface: #1c202b;
+    --ink: #ffffff;
+    --ink-muted: #a6adbd;
+    --border: #ffffff;
+    --border-subtle: #323846;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--record-red);
+  outline-offset: 2px;
+}

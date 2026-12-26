@@ -1,0 +1,26 @@
+{
+  "name": "voicenotes",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm --workspace=@voicenotes/api run dev\" \"npm --workspace=@voicenotes/web run dev\"",
+    "build": "npm --workspace=@voicenotes/shared run build && npm --workspace=@voicenotes/api run build && npm --workspace=@voicenotes/web run build",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "playwright": "^1.66.1",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0"
+  }
+}

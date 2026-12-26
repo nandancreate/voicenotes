@@ -3,7 +3,7 @@ services:
     name: voicenotes-api
     runtime: node
     plan: free
-    buildCommand: npm install && npm --workspace=@voicenotes/shared run build && npm --workspace=@voicenotes/api run build
+    buildCommand: npm install --include=dev && npm --workspace=@voicenotes/shared run build && npm --workspace=@voicenotes/api run build
     startCommand: npm --workspace=@voicenotes/api run start
     healthCheckPath: /api/health
     envVars:

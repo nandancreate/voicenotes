@@ -21,3 +21,5 @@ services:
         value: https://generativelanguage.googleapis.com/v1beta/openai
       - key: WEB_ORIGIN
         sync: false
+      - key: TRUST_PROXY
+        value: "2"

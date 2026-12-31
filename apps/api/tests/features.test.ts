@@ -59,8 +59,13 @@ beforeEach(async () => {
   vi.unstubAllGlobals();
   delete process.env.AI_API_KEY;
   delete process.env.AI_MODEL;
+  delete process.env.AI_TIMEOUT_MS;
+  delete process.env.TRUST_PROXY;
   delete process.env.CLEANUP_RATE_LIMIT;
   delete process.env.QUIZ_RATE_LIMIT;
+  delete process.env.SPEAK_RATE_LIMIT;
+  delete process.env.LOGIN_EMAIL_LIMIT;
+  delete process.env.LOGIN_IP_LIMIT;
 });
 
 afterAll(async () => {
@@ -239,6 +244,29 @@ describe('Exams API', () => {
     const listB = await agentB.get('/api/exams');
     expect(listB.body.exams as ExamShape[]).toEqual([]);
 
+    const patchA = await agentA
+      .patch(`/api/exams/${exam.id}`)
+      .send({ reminders: { morning: true, '7d': false } });
+    expect(patchA.status).toBe(200);
+    expect(patchA.body.exam.reminders).toEqual({
+      '7d': false,
+      '3d': true,
+      '1d': true,
+      morning: true,
+    });
+    const listAfterPatch = await agentA.get('/api/exams');
+    expect(listAfterPatch.body.exams[0].reminders).toEqual({
+      '7d': false,
+      '3d': true,
+      '1d': true,
+      morning: true,
+    });
+    expect(
+      (await agentB.patch(`/api/exams/${exam.id}`).send({ reminders: { morning: true } }))
+        .status,
+    ).toBe(404);
+    expect((await agentA.patch(`/api/exams/${exam.id}`).send({ reminders: {} })).status).toBe(400);
+
     const delA = await agentA.delete(`/api/exams/${exam.id}`);
     expect(delA.status).toBe(204);
   });
@@ -339,6 +367,110 @@ describe('AI clean-up API', () => {
     expect((await agent.post(`/api/notes/${note.id}/cleanup`)).status).toBe(200);
     expect((await agent.post(`/api/notes/${note.id}/cleanup`)).status).toBe(429);
   });
+
+  it('supports concise and qa modes and rejects invalid mode with 400', async () => {
+    const fetchMock = stubAiFetch('Summary text');
+    const agent = await registerAgent('cleanmodes@college.edu');
+    const note = await createNote(agent, { title: 'Messy', body: messy });
+
+    const conciseRes = await agent
+      .post(`/api/notes/${note.id}/cleanup`)
+      .send({ mode: 'concise' });
+    expect(conciseRes.status).toBe(200);
+    const conciseInit = (fetchMock.mock.calls[0] as unknown[] | undefined)?.[1] as
+      | RequestInit
+      | undefined;
+    const concisePayload = JSON.parse(String(conciseInit?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(concisePayload.messages[0]?.content).toContain('concise, well-punctuated summary');
+
+    const qaRes = await agent
+      .post(`/api/notes/${note.id}/cleanup`)
+      .send({ mode: 'qa' });
+    expect(qaRes.status).toBe(200);
+    const qaInit = (fetchMock.mock.calls[1] as unknown[] | undefined)?.[1] as
+      | RequestInit
+      | undefined;
+    const qaPayload = JSON.parse(String(qaInit?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(qaPayload.messages[0]?.content).toContain('Q&A flashcards');
+
+    const invalidRes = await agent
+      .post(`/api/notes/${note.id}/cleanup`)
+      .send({ mode: 'invalid-mode' });
+    expect(invalidRes.status).toBe(400);
+  });
+});
+
+describe('Speak TTS API', () => {
+  it('rejects empty notes, invalid lang, and another user note', async () => {
+    const agentA = await registerAgent('speak-a@college.edu');
+    const agentB = await registerAgent('speak-b@college.edu');
+    const empty = await createNote(agentA, { title: 'Temp', body: '' });
+    await NoteModel.updateOne({ _id: empty.id }, { $set: { title: '   ', body: '' } });
+    expect((await agentA.post(`/api/notes/${empty.id}/speak`)).status).toBe(400);
+
+    const note = await createNote(agentA, { title: 'Lecture', body: 'Hello world' });
+    expect((await agentB.post(`/api/notes/${note.id}/speak`)).status).toBe(404);
+    expect(
+      (await agentA.post(`/api/notes/${note.id}/speak`).send({ lang: 'fr-FR' })).status,
+    ).toBe(400);
+  });
+
+  it('uses Gemini TTS for Gemini keys and has its own rate limit separate from cleanup', async () => {
+    const pcmBase64 = Buffer.from([1, 2, 3, 4]).toString('base64');
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: 'audio/L16;rate=24000',
+                      data: pcmBase64,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    process.env.AI_API_KEY = 'AIzaTestGeminiKey';
+    process.env.CLEANUP_RATE_LIMIT = '1';
+    process.env.SPEAK_RATE_LIMIT = '1';
+
+    const agent = await registerAgent('speak-gemini@college.edu');
+    const note = await createNote(agent, { title: 'OS', body: 'Processes & threads' });
+
+    const speakRes = await agent
+      .post(`/api/notes/${note.id}/speak`)
+      .send({ lang: 'en-IN' });
+    expect(speakRes.status).toBe(200);
+    expect(speakRes.headers['content-type']).toContain('audio/wav');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Cleanup rate limit is independent of speak rate limit.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: 'Cleaned' } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+    process.env.AI_MODEL = 'gemini-2.5-flash';
+    expect((await agent.post(`/api/notes/${note.id}/cleanup`)).status).toBe(200);
+    expect((await agent.post(`/api/notes/${note.id}/speak`)).status).toBe(429);
+  });
 });
 
 describe('Quiz API', () => {
@@ -407,12 +539,49 @@ describe('Account deletion and hardening', () => {
     const res = await agent.delete('/api/auth/me');
     expect(res.status).toBe(204);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await agent.get('/api/notes')).status).toBe(401);
     expect(await NoteModel.countDocuments({})).toBe(0);
     expect(await SubjectModel.countDocuments({})).toBe(0);
     expect(await ExamModel.countDocuments({})).toBe(0);
     expect(await ActivityModel.countDocuments({})).toBe(0);
     expect(await UserModel.countDocuments({})).toBe(0);
     expect(note.id).toBeTruthy();
+  });
+
+  it('normalizes whitespace in login email rate limiting and supports summary note listing', async () => {
+    process.env.LOGIN_EMAIL_LIMIT = '2';
+    const agent = await registerAgent('padded@college.edu');
+    const note = await createNote(agent, { title: 'Summary test', body: 'Full body text' });
+
+    const summaryRes = await agent.get('/api/notes?summary=true');
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.body.notes[0]?.body).toBe('');
+
+    const fullRes = await agent.get(`/api/notes/${note.id}`);
+    expect(fullRes.status).toBe(200);
+    expect(fullRes.body.note.body).toBe('Full body text');
+
+    expect(
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: '  padded@college.edu  ', password: 'wrong' })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: 'padded@college.edu', password: 'wrong' })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: '  PADDED@college.edu ', password: 'wrong' })
+      ).status,
+    ).toBe(429);
   });
 
   it('sets security headers and rejects oversized bodies', async () => {
@@ -425,5 +594,62 @@ describe('Account deletion and hardening', () => {
       .post('/api/auth/login')
       .send({ email: 'a@college.edu', password: 'x'.repeat(300_000) });
     expect(big.status).toBe(413);
+  });
+
+  it('respects TRUST_PROXY=2 for two-hop X-Forwarded-For IP rate limiting', async () => {
+    process.env.TRUST_PROXY = '2';
+    process.env.LOGIN_IP_LIMIT = '1';
+    const twoHopApp = createApp();
+
+    const first = await request(twoHopApp)
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '203.0.113.10, 10.0.0.1')
+      .send({ email: 'nobody1@college.edu', password: 'wrong' });
+    expect(first.status).toBe(401);
+
+    // Same client IP behind the same proxy is blocked.
+    const blocked = await request(twoHopApp)
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '203.0.113.10, 10.0.0.1')
+      .send({ email: 'nobody2@college.edu', password: 'wrong' });
+    expect(blocked.status).toBe(429);
+
+    // Different client IP behind the same proxy is NOT blocked.
+    const otherClient = await request(twoHopApp)
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '203.0.113.11, 10.0.0.1')
+      .send({ email: 'nobody3@college.edu', password: 'wrong' });
+    expect(otherClient.status).toBe(401);
+  });
+
+  it('returns 502 when AI chat times out and skips Gemini TTS for non-Gemini keys', async () => {
+    process.env.AI_API_KEY = 'sk-openai-test-key';
+    process.env.AI_MODEL = 'gpt-4o-mini';
+    process.env.AI_TIMEOUT_MS = '25';
+
+    const fetchMock = vi.fn(
+      (_input: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const agent = await registerAgent('timeout-test@college.edu');
+    const note = await createNote(agent, {
+      title: 'Timeout',
+      body: 'Some lecture notes',
+    });
+
+    const cleanupRes = await agent.post(`/api/notes/${note.id}/cleanup`);
+    expect(cleanupRes.status).toBe(502);
+
+    // Non-Gemini key should not call Gemini TTS fetch at all (falls back to Edge TTS).
+    fetchMock.mockClear();
+    const speakRes = await agent.post(`/api/notes/${note.id}/speak`);
+    expect([200, 502]).toContain(speakRes.status);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

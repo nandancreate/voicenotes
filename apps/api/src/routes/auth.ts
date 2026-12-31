@@ -38,11 +38,23 @@ export function resetAuthRateLimitForTest(): void {
  */
 class AttemptStore {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();
+  private lastSweep = Date.now();
 
   constructor(private readonly windowMs: number) {}
 
+  private sweep(now: number): void {
+    if (now - this.lastSweep < this.windowMs && this.hits.size < 1000) return;
+    this.lastSweep = now;
+    for (const [key, entry] of this.hits) {
+      if (entry.resetAt <= now) {
+        this.hits.delete(key);
+      }
+    }
+  }
+
   isBlocked(key: string, limit: number): boolean {
     const now = Date.now();
+    this.sweep(now);
     const entry = this.hits.get(key);
     if (!entry || entry.resetAt <= now) {
       this.hits.delete(key);
@@ -53,6 +65,7 @@ class AttemptStore {
 
   record(key: string): void {
     const now = Date.now();
+    this.sweep(now);
     const entry = this.hits.get(key);
     if (!entry || entry.resetAt <= now) {
       this.hits.set(key, { count: 1, resetAt: now + this.windowMs });
@@ -67,6 +80,7 @@ class AttemptStore {
 
   resetAll(): void {
     this.hits.clear();
+    this.lastSweep = Date.now();
   }
 }
 
@@ -93,7 +107,7 @@ function loginLimiter(req: Request, res: Response, next: NextFunction): void {
     typeof req.body === 'object' && req.body !== null
       ? (req.body as { email?: unknown }).email
       : undefined;
-  const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase() : '';
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
   const emailKey = `${email}|${ip}`;
   const emailLimit = Number(process.env.LOGIN_EMAIL_LIMIT ?? 5);
   if (email && emailAttempts.isBlocked(emailKey, emailLimit)) {

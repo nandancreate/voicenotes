@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { UserModel } from '../models/User.js';
 
 export const AUTH_COOKIE_NAME = 'voicenotes_token';
 
@@ -26,11 +27,11 @@ export function signAuthToken(userId: string): string {
   return jwt.sign({ sub: userId }, getJwtSecret(), { expiresIn: '7d' });
 }
 
-export function requireAuth(
+export async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
-): void {
+): Promise<void> {
   const token = req.cookies?.[AUTH_COOKIE_NAME] as string | undefined;
   if (!token) {
     res.status(401).json({ error: 'Authentication required' });
@@ -41,6 +42,11 @@ export function requireAuth(
     const decoded = jwt.verify(token, getJwtSecret()) as TokenPayload;
     if (!decoded.sub) {
       res.status(401).json({ error: 'Invalid session' });
+      return;
+    }
+    const exists = await UserModel.exists({ _id: decoded.sub });
+    if (!exists) {
+      res.status(401).json({ error: 'Session no longer valid' });
       return;
     }
     req.userId = decoded.sub;

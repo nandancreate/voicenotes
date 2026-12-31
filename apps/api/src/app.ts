@@ -25,10 +25,23 @@ function errorStatus(err: unknown): number {
 export function createApp() {
   const app = express();
 
-  // Behind one reverse proxy (Next.js rewrites /api to Express). Set
-  // TRUST_PROXY=0 if the API is ever exposed without a proxy: req.ip
-  // (used for rate limiting) must come from the proxy, not the client.
-  app.set('trust proxy', process.env.TRUST_PROXY === '0' ? false : 1);
+  // Behind reverse proxy (e.g. Next.js rewrites -> Render, or Vercel -> Render).
+  // Set TRUST_PROXY=0 if exposed without a proxy, or TRUST_PROXY=2 for two hops.
+  const trustProxyEnv = process.env.TRUST_PROXY;
+  let trustProxy: boolean | number = 1;
+  if (trustProxyEnv !== undefined) {
+    if (trustProxyEnv === '0' || trustProxyEnv === 'false') {
+      trustProxy = false;
+    } else if (trustProxyEnv === 'true') {
+      trustProxy = true;
+    } else {
+      const parsed = Number(trustProxyEnv);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        trustProxy = parsed;
+      }
+    }
+  }
+  app.set('trust proxy', trustProxy);
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

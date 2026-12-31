@@ -36,6 +36,14 @@ export const NoteSchema = z.object({
 });
 export type Note = z.infer<typeof NoteSchema>;
 
+export const ExamRemindersSchema = z.object({
+  '7d': z.boolean(),
+  '3d': z.boolean(),
+  '1d': z.boolean(),
+  morning: z.boolean(),
+});
+export type ExamReminders = z.infer<typeof ExamRemindersSchema>;
+
 export const ExamSchema = z.object({
   id: z.string(),
   subject: z.string(),
@@ -43,8 +51,17 @@ export const ExamSchema = z.object({
   color: SubjectColorSchema.optional(),
   date: z.string(),
   noteCount: z.number().int().nonnegative().optional(),
+  reminders: ExamRemindersSchema.optional(),
 });
 export type Exam = z.infer<typeof ExamSchema>;
+
+export const UpdateExamSchema = z.object({
+  reminders: ExamRemindersSchema.partial().refine(
+    (value) => Object.keys(value).length > 0,
+    { message: 'At least one reminder setting is required' },
+  ),
+});
+export type UpdateExamInput = z.infer<typeof UpdateExamSchema>;
 
 function isValidDayString(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -163,5 +180,6 @@ export const NoteQuerySchema = z.object({
   subject: z.string().trim().optional(),
   from: z.string().trim().optional(),
   to: z.string().trim().optional(),
+  summary: z.enum(['true', '1']).optional(),
 });
 export type NoteQueryInput = z.infer<typeof NoteQuerySchema>;

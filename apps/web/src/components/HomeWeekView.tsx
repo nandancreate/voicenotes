@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Exam, Note } from '@voicenotes/shared';
+import type { Exam, Note, Streak } from '@voicenotes/shared';
 import {
   ApiError,
   createNote,
+  getActivityDays,
   getCurrentUser,
   getExams,
   getNotes,
+  getStreak,
   logout,
 } from '@/lib/api';
 import { MicButton3D } from './MicButton3D';
@@ -64,6 +66,12 @@ export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
+  const [streak, setStreak] = useState<Streak>({
+    current: 0,
+    best: 0,
+    activeToday: false,
+  });
+  const [activityDays, setActivityDays] = useState<string[]>([]);
   const [userEmail, setUserEmail] = useState('');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loading, setLoading] = useState(!initialEmpty);
@@ -89,18 +97,31 @@ export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
     let cancelled = false;
     setLoading(true);
     setLoadError('');
+    const today = isoDay(new Date());
     Promise.all([
       getNotes(),
       getExams().catch(() => [] as Exam[]),
       getCurrentUser().catch(() => null),
+      getStreak(today).catch(() => null),
+      getActivityDays().catch(() => [] as string[]),
     ])
-      .then(([fetchedNotes, fetchedExams, currentUser]) => {
-        if (cancelled) return;
-        setNotes(fetchedNotes);
-        setExams(fetchedExams);
-        if (currentUser) setUserEmail(currentUser.email);
-        setLoading(false);
-      })
+      .then(
+        ([
+          fetchedNotes,
+          fetchedExams,
+          currentUser,
+          fetchedStreak,
+          fetchedActivityDays,
+        ]) => {
+          if (cancelled) return;
+          setNotes(fetchedNotes);
+          setExams(fetchedExams);
+          if (currentUser) setUserEmail(currentUser.email);
+          if (fetchedStreak) setStreak(fetchedStreak);
+          setActivityDays(fetchedActivityDays);
+          setLoading(false);
+        },
+      )
       .catch((err: unknown) => {
         if (cancelled) return;
         setLoading(false);
@@ -133,7 +154,13 @@ export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
     const todayIso = isoDay(today);
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-    const activeDates = new Set(notes.map((n) => n.createdAt.slice(0, 10)));
+    const activeDates = new Set<string>(activityDays);
+    for (const note of notes) {
+      const created = new Date(note.createdAt);
+      if (!Number.isNaN(created.getTime())) {
+        activeDates.add(isoDay(created));
+      }
+    }
 
     return WEEK_DAY_LETTERS.map((letter, idx) => {
       const d = new Date(monday);
@@ -146,25 +173,9 @@ export function HomeWeekView({ initialEmpty = false }: HomeWeekViewProps) {
         completed: activeDates.has(iso),
       };
     });
-  }, [notes]);
+  }, [activityDays, notes]);
 
-  const streakCount = useMemo(() => {
-    const activeDates = new Set(notes.map((n) => n.createdAt.slice(0, 10)));
-    let count = 0;
-    const cursor = new Date();
-    for (let i = 0; i < 30; i += 1) {
-      const iso = isoDay(cursor);
-      if (activeDates.has(iso)) {
-        count += 1;
-        cursor.setDate(cursor.getDate() - 1);
-      } else if (i === 0) {
-        cursor.setDate(cursor.getDate() - 1);
-      } else {
-        break;
-      }
-    }
-    return count;
-  }, [notes]);
+  const streakCount = streak.current;
 
   const upcomingExams = useMemo(() => {
     return [...exams]

@@ -15,11 +15,9 @@ export class AiUpstreamError extends Error {
   }
 }
 
-export class AiRateLimitError extends Error {
-  constructor() {
-    super('AI rate limit reached');
-    this.name = 'AiRateLimitError';
-  }
+function aiTimeoutMs(): number {
+  const parsed = Number(process.env.AI_TIMEOUT_MS ?? 25_000);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 25_000;
 }
 
 interface ChatCompletionChunk {
@@ -47,6 +45,7 @@ async function chatCompletion(system: string, user: string): Promise<string> {
   try {
     res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: AbortSignal.timeout(aiTimeoutMs()),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -200,23 +199,50 @@ const EDGE_NEURAL_VOICES: Record<string, string> = {
   'kn-IN': 'kn-IN-SapnaNeural',
 };
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 async function synthesizeWithEdgeNeural(
   text: string,
   lang?: string,
 ): Promise<SynthesizedSpeech> {
   const voice = EDGE_NEURAL_VOICES[lang ?? 'en-IN'] ?? 'en-IN-NeerjaNeural';
   const tts = new MsEdgeTTS();
-  await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-  const { audioStream } = tts.toStream(text);
-  const chunks: Buffer[] = [];
-  for await (const chunk of audioStream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  const timeoutMs = aiTimeoutMs();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const synthesize = async (): Promise<SynthesizedSpeech> => {
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(escapeXml(text));
+    const chunks: Buffer[] = [];
+    for await (const chunk of audioStream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const audio = Buffer.concat(chunks);
+    if (audio.length === 0) {
+      throw new AiUpstreamError('Neural TTS returned no audio');
+    }
+    return { audio, contentType: 'audio/mpeg' };
+  };
+
+  try {
+    return await Promise.race([
+      synthesize(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new AiUpstreamError('Neural TTS timed out'));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  const audio = Buffer.concat(chunks);
-  if (audio.length === 0) {
-    throw new AiUpstreamError('Neural TTS returned no audio');
-  }
-  return { audio, contentType: 'audio/mpeg' };
 }
 
 export async function synthesizeNoteSpeech(
@@ -224,7 +250,13 @@ export async function synthesizeNoteSpeech(
   lang?: string,
 ): Promise<SynthesizedSpeech> {
   const apiKey = process.env.AI_API_KEY;
-  if (apiKey) {
+  const isGemini = Boolean(
+    apiKey &&
+      (apiKey.startsWith('AIza') ||
+        apiKey.startsWith('AQ.') ||
+        process.env.AI_MODEL?.includes('gemini')),
+  );
+  if (apiKey && isGemini) {
     const ttsModel =
       process.env.AI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -245,6 +277,7 @@ export async function synthesizeNoteSpeech(
     try {
       const res = await fetch(url, {
         method: 'POST',
+        signal: AbortSignal.timeout(aiTimeoutMs()),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts: [{ text: promptText }] }],

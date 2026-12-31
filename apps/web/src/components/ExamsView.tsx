@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import type { Exam, Subject } from '@voicenotes/shared';
+import { useRouter } from 'next/navigation';
+import type { Exam, ExamReminders, Subject } from '@voicenotes/shared';
 import {
+  ApiError,
   createExam,
   createSubject,
   deleteExam,
   getExams,
   getSubjects,
+  updateExam,
 } from '@/lib/api';
 import styles from './ExamsView.module.css';
 
@@ -49,22 +52,31 @@ interface ExamsViewProps {
   initialEmpty?: boolean;
 }
 
+const DEFAULT_REMINDERS: ExamReminders = {
+  '7d': true,
+  '3d': true,
+  '1d': true,
+  morning: false,
+};
+
 export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
+  const router = useRouter();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(!initialEmpty);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<string>(NEW_SUBJECT_OPTION);
   const [customSubject, setCustomSubject] = useState('');
   const [date, setDate] = useState('');
   const [formError, setFormError] = useState('');
-  const [reminders, setReminders] = useState<
-    Record<string, Record<ReminderKey, boolean>>
-  >({});
 
   useEffect(() => {
     let cancelled = false;
     if (initialEmpty) return;
+    setLoading(true);
+    setLoadError('');
     Promise.all([getSubjects(), getExams()])
       .then(([fetchedSubjects, fetchedExams]) => {
         if (cancelled) return;
@@ -75,13 +87,23 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
         setExams(fetchedExams);
         setLoading(false);
       })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        setLoadError(
+          err instanceof ApiError
+            ? err.message
+            : 'Your exams could not be loaded.',
+        );
+        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [initialEmpty]);
+  }, [initialEmpty, reloadKey, router]);
 
   const sortedExams = useMemo(
     () => [...exams].sort((a, b) => a.date.localeCompare(b.date)),
@@ -89,21 +111,53 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
   );
 
   function toggleReminder(examId: string, key: ReminderKey) {
-    setReminders((prev) => {
-      const current = prev[examId] ?? {
-        '7d': true,
-        '3d': true,
-        '1d': true,
-        morning: false,
-      };
-      return {
-        ...prev,
-        [examId]: {
-          ...current,
-          [key]: !current[key],
-        },
-      };
-    });
+    const target = exams.find((exam) => exam.id === examId);
+    if (!target) return;
+    const prevReminders: ExamReminders = {
+      ...DEFAULT_REMINDERS,
+      ...target.reminders,
+    };
+    const nextReminders: ExamReminders = {
+      ...prevReminders,
+      [key]: !prevReminders[key],
+    };
+    setFormError('');
+    setExams((prev) =>
+      prev.map((exam) =>
+        exam.id === examId ? { ...exam, reminders: nextReminders } : exam,
+      ),
+    );
+    updateExam(examId, { reminders: { [key]: nextReminders[key] } })
+      .then((updated) => {
+        setExams((prev) =>
+          prev.map((exam) => (exam.id === examId ? updated : exam)),
+        );
+      })
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        setExams((prev) =>
+          prev.map((exam) =>
+            exam.id === examId
+              ? {
+                  ...exam,
+                  reminders: {
+                    ...DEFAULT_REMINDERS,
+                    ...exam.reminders,
+                    [key]: prevReminders[key],
+                  },
+                }
+              : exam,
+          ),
+        );
+        setFormError(
+          err instanceof ApiError
+            ? err.message
+            : 'Reminder preference could not be saved.',
+        );
+      });
   }
 
   function handleAddExam(e: FormEvent) {
@@ -114,6 +168,14 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
         ? customSubject.trim()
         : selectedSubject;
     if (!resolvedSubject || !date) return;
+
+    const handleCreateError = (err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace('/login');
+        return;
+      }
+      setFormError('That exam could not be created.');
+    };
 
     if (selectedSubject === NEW_SUBJECT_OPTION) {
       createSubject({ name: resolvedSubject })
@@ -127,7 +189,7 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
           setDate('');
           setIsAdding(false);
         })
-        .catch(() => setFormError('That exam could not be created.'));
+        .catch(handleCreateError);
       return;
     }
 
@@ -138,15 +200,19 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
         setDate('');
         setIsAdding(false);
       })
-      .catch(() => {
-        setFormError('That exam could not be created.');
-      });
+      .catch(handleCreateError);
   }
 
   function handleDelete(id: string) {
     deleteExam(id)
       .then(() => setExams((prev) => prev.filter((exam) => exam.id !== id)))
-      .catch(() => setFormError('That exam could not be deleted.'));
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        setFormError('That exam could not be deleted.');
+      });
   }
 
   return (
@@ -244,6 +310,19 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
 
       {loading ? (
         <div className={styles.stateCard}>Loading exams…</div>
+      ) : loadError ? (
+        <div className={styles.stateCard}>
+          <p className={styles.errorText} role="alert">
+            {loadError}
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            Try again
+          </button>
+        </div>
       ) : sortedExams.length === 0 ? (
         <div className={styles.stateCard}>
           No exams yet. Add a date and we&apos;ll remind you to revise.
@@ -253,11 +332,9 @@ export function ExamsView({ initialEmpty = false }: ExamsViewProps) {
           {sortedExams.map((exam, idx) => {
             const delta = daysUntil(exam.date);
             const dBadge = delta >= 0 ? `D-${delta}` : 'Past';
-            const state = reminders[exam.id] ?? {
-              '7d': true,
-              '3d': true,
-              '1d': true,
-              morning: false,
+            const state: ExamReminders = {
+              ...DEFAULT_REMINDERS,
+              ...exam.reminders,
             };
 
             return (

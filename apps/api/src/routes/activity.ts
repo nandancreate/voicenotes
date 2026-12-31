@@ -14,6 +14,17 @@ function requireUserId(req: AuthenticatedRequest, res: Response): string | null 
   return req.userId;
 }
 
+activityRouter.get('/activity', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+
+  const activities = await ActivityModel.find({ userId })
+    .select('day')
+    .sort({ day: -1 })
+    .lean();
+  res.json({ days: activities.map((activity) => activity.day) });
+});
+
 activityRouter.post('/activity', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const userId = requireUserId(req, res);
   if (!userId) return;

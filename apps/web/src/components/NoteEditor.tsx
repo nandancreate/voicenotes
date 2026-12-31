@@ -20,6 +20,7 @@ import {
   getNotes,
   getSpeakAudioUrl,
   getSubjects,
+  recordActivity,
   updateNote,
 } from '@/lib/api';
 import { appendDictatedText } from '@/lib/dictationText';
@@ -50,6 +51,12 @@ function sameValues(a: EditableValues, b: EditableValues): boolean {
     a.body === b.body &&
     a.subjectId === b.subjectId
   );
+}
+
+function localIsoDay(date = new Date()): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 type SaveStatus = 'saved' | 'saving' | 'not-saved';
@@ -157,6 +164,7 @@ export function NoteEditor({
   const [isShareOpen, setIsShareOpen] = useState(initialShare);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState('');
   const [copied, setCopied] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -168,6 +176,7 @@ export function NoteEditor({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<{ text: string; url: string } | null>(null);
   const ttsCooldownUntilRef = useRef(0);
+  const activeNoteIdRef = useRef(noteId);
   const currentRef = useRef<EditableValues>({
     title: '',
     body: '',
@@ -175,6 +184,15 @@ export function NoteEditor({
   });
   const savedRef = useRef<EditableValues | null>(null);
   const savingRef = useRef(false);
+  const inFlightSaveRef = useRef<{
+    token: symbol;
+    noteId: string;
+    promise: Promise<void>;
+  } | null>(null);
+
+  useEffect(() => {
+    activeNoteIdRef.current = noteId;
+  }, [noteId]);
 
   useEffect(() => {
     currentRef.current = { title, body, subjectId };
@@ -213,10 +231,31 @@ export function NoteEditor({
     setLoaded(false);
     setNotFound(false);
     setLoadError('');
+    setIsShareOpen(initialShare);
+    setShareUrl(null);
+    setShareError('');
+    setCopied(false);
+    setConfirmingDelete(false);
+    setDeleteError('');
+    setOpenMenuNoteId(null);
+    setPreviewNote(null);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsPlayingAudio(false);
+    setPlaybackProgress(0);
+    setPlaybackElapsed(0);
+    setPlaybackDuration(0);
+    savedRef.current = null;
+    savingRef.current = false;
     Promise.all([
       getNote(noteId),
       getSubjects(),
-      getNotes().catch(() => [] as Note[]),
+      getNotes({ summary: true }).catch(() => [] as Note[]),
     ])
       .then(([note, fetchedSubjects, fetchedNotes]) => {
         if (cancelled) return;
@@ -230,9 +269,11 @@ export function NoteEditor({
         setSubjectId(values.subjectId);
         setSubjects(fetchedSubjects);
         setSidebarNotes(fetchedNotes);
-        if (note.shareToken) {
-          setShareUrl(`${window.location.origin}/shared/${note.shareToken}`);
-        }
+        setShareUrl(
+          note.shareToken
+            ? `${window.location.origin}/shared/${note.shareToken}`
+            : null,
+        );
         savedRef.current = values;
         currentRef.current = values;
         setSaveStatus('saved');
@@ -244,49 +285,95 @@ export function NoteEditor({
     return () => {
       cancelled = true;
     };
-  }, [noteId, reloadKey, handleLoadError]);
+  }, [noteId, reloadKey, initialShare, handleLoadError]);
 
-  const persist = useCallback(async () => {
+  const persist = useCallback(async (flush = false) => {
+    const targetNoteId = noteId;
     const snapshot = savedRef.current;
-    if (!snapshot || savingRef.current) return;
+    if (!snapshot) return;
     const current = currentRef.current;
     if (sameValues(current, snapshot)) {
-      setSaveStatus('saved');
+      if (activeNoteIdRef.current === targetNoteId) {
+        setSaveStatus('saved');
+      }
       return;
     }
     if (current.title.trim() === '') {
-      setSaveStatus('not-saved');
+      if (activeNoteIdRef.current === targetNoteId) {
+        setSaveStatus('not-saved');
+      }
+      return;
+    }
+    if (savingRef.current) {
+      if (flush && inFlightSaveRef.current?.noteId === targetNoteId) {
+        const sent: EditableValues = { ...current };
+        void inFlightSaveRef.current.promise.then(() =>
+          updateNote(targetNoteId, {
+            title: sent.title,
+            body: sent.body,
+            subjectId: sent.subjectId === '' ? null : sent.subjectId,
+          })
+            .then(() => {
+              void recordActivity(localIsoDay()).catch(() => {});
+            })
+            .catch(() => {}),
+        );
+      }
       return;
     }
     savingRef.current = true;
-    setSaveStatus('saving');
-    const sent: EditableValues = { ...current };
-    try {
-      await updateNote(noteId, {
-        title: sent.title,
-        body: sent.body,
-        subjectId: sent.subjectId === '' ? null : sent.subjectId,
-      });
-      savedRef.current = sent;
-      savingRef.current = false;
-      if (!sameValues(currentRef.current, sent)) {
-        void persist();
-      } else {
-        setSaveStatus('saved');
-      }
-    } catch (err: unknown) {
-      savingRef.current = false;
-      if (err instanceof ApiError && err.status === 401) {
-        router.replace('/login');
-        return;
-      }
-      if (!sameValues(currentRef.current, sent)) {
-        void persist();
-      } else {
-        setSaveStatus('not-saved');
-      }
+    if (activeNoteIdRef.current === targetNoteId) {
+      setSaveStatus('saving');
     }
+    const sent: EditableValues = { ...current };
+    const saveToken = Symbol();
+    const savePromise = (async () => {
+      try {
+        await updateNote(targetNoteId, {
+          title: sent.title,
+          body: sent.body,
+          subjectId: sent.subjectId === '' ? null : sent.subjectId,
+        });
+        void recordActivity(localIsoDay()).catch(() => {});
+        if (activeNoteIdRef.current !== targetNoteId) return;
+        savedRef.current = sent;
+        savingRef.current = false;
+        if (!sameValues(currentRef.current, sent)) {
+          void persist();
+        } else {
+          setSaveStatus('saved');
+        }
+      } catch (err: unknown) {
+        if (activeNoteIdRef.current !== targetNoteId) return;
+        savingRef.current = false;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace('/login');
+          return;
+        }
+        if (!sameValues(currentRef.current, sent)) {
+          void persist();
+        } else {
+          setSaveStatus('not-saved');
+        }
+      } finally {
+        if (inFlightSaveRef.current?.token === saveToken) {
+          inFlightSaveRef.current = null;
+        }
+      }
+    })();
+    inFlightSaveRef.current = {
+      token: saveToken,
+      noteId: targetNoteId,
+      promise: savePromise,
+    };
+    await savePromise;
   }, [noteId, router]);
+
+  useEffect(() => {
+    return () => {
+      void persist(true);
+    };
+  }, [persist]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -328,11 +415,20 @@ export function NoteEditor({
   async function handleCreateShare() {
     if (shareBusy) return;
     setShareBusy(true);
+    setShareError('');
     try {
       const res = await createShareLink(noteId);
       setShareUrl(`${window.location.origin}${res.sharePath}`);
-    } catch {
-      setShareUrl(`${window.location.origin}/shared/${noteId}`);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace('/login');
+        return;
+      }
+      setShareError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not create a share link.',
+      );
     } finally {
       setShareBusy(false);
     }
@@ -341,11 +437,22 @@ export function NoteEditor({
   async function handleStopShare() {
     if (shareBusy) return;
     setShareBusy(true);
+    setShareError('');
     try {
       await deleteShareLink(noteId);
-    } finally {
       setShareUrl(null);
       setCopied(false);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace('/login');
+        return;
+      }
+      setShareError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not stop sharing this note.',
+      );
+    } finally {
       setShareBusy(false);
     }
   }
@@ -496,7 +603,11 @@ export function NoteEditor({
       setPlaybackElapsed(0);
     };
     setIsPlayingAudio(true);
-    void audio.play();
+    void audio.play().catch(() => {
+      setIsPlayingAudio(false);
+      setPlaybackProgress(0);
+      setPlaybackElapsed(0);
+    });
   }
 
   async function handleTogglePlayback() {
@@ -518,7 +629,11 @@ export function NoteEditor({
 
     if (audioRef.current && audioCacheRef.current?.text === cacheKey) {
       setIsPlayingAudio(true);
-      void audioRef.current.play();
+      void audioRef.current.play().catch(() => {
+        setIsPlayingAudio(false);
+        setPlaybackProgress(0);
+        setPlaybackElapsed(0);
+      });
       return;
     }
 
@@ -694,6 +809,12 @@ export function NoteEditor({
         </section>
 
         <section className={styles.transcriptCard} aria-label="Live transcript">
+          {(dictation.errorMessage || showUnsupported) && (
+            <p className={styles.dictationError} role="alert">
+              {dictation.errorMessage ||
+                "Speech recognition isn't supported in this browser. You can type your note instead — try Chrome or Edge for dictation."}
+            </p>
+          )}
           <div className={styles.transcriptText}>
             {body || 'Listening for your lecture…'}
             {dictation.interimText && (
@@ -826,6 +947,19 @@ export function NoteEditor({
                       onClick={() => {
                         setOpenMenuNoteId(null);
                         setPreviewNote(item);
+                        if (item.body === '') {
+                          void getNote(item.id)
+                            .then((full) =>
+                              setPreviewNote((prev) =>
+                                prev?.id === item.id ? full : prev,
+                              ),
+                            )
+                            .catch((err: unknown) => {
+                              if (err instanceof ApiError && err.status === 401) {
+                                router.replace('/login');
+                              }
+                            });
+                        }
                       }}
                     >
                       Preview
@@ -932,6 +1066,7 @@ export function NoteEditor({
               onClick={() => {
                 setIsShareOpen(true);
                 setCopied(false);
+                setShareError('');
               }}
             >
               Share
@@ -1294,6 +1429,12 @@ export function NoteEditor({
                 Close
               </button>
             </div>
+
+            {shareError && (
+              <p className={styles.dictationError} role="alert">
+                {shareError}
+              </p>
+            )}
 
             {shareUrl ? (
               <>

@@ -14,7 +14,6 @@ import { SubjectModel } from '../models/Subject.js';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
   AiNotConfiguredError,
-  AiRateLimitError,
   AiUpstreamError,
   cleanupNoteText,
   quizQuestionText,
@@ -39,7 +38,7 @@ function serialize(note: NoteDocument, subjectNames: Map<string, string>): Note 
     title: note.title,
     subject: subjectId ? (subjectNames.get(subjectId) ?? '') : '',
     subjectId,
-    body: note.body,
+    body: note.body ?? '',
     createdAt: note.createdAt.toISOString(),
     updatedAt: note.updatedAt.toISOString(),
     shareToken: note.shareToken ?? null,
@@ -215,7 +214,11 @@ notesRouter.get('/', async (req: AuthenticatedRequest, res: Response) => {
     filter.$or = orConditions;
   }
 
-  const notes = await NoteModel.find(filter).sort({ updatedAt: -1 }).lean();
+  const query = NoteModel.find(filter).sort({ updatedAt: -1 });
+  if (parsed.data.summary) {
+    query.select('-body');
+  }
+  const notes = await query.lean();
   res.json({ notes: await serializeWithSubjects(userId, notes) });
 });
 
@@ -354,6 +357,7 @@ function aiRateLimiter(envName: string, defaultLimit: number) {
 
 const cleanupRateLimiter = aiRateLimiter('CLEANUP_RATE_LIMIT', 20);
 const quizRateLimiter = aiRateLimiter('QUIZ_RATE_LIMIT', 20);
+const speakRateLimiter = aiRateLimiter('SPEAK_RATE_LIMIT', 30);
 
 function handleAiError(err: unknown, res: Response): void {
   if (err instanceof AiNotConfiguredError) {
@@ -400,7 +404,13 @@ notesRouter.post(
     if (!found) return;
 
     const parsedBody = CleanupBodySchema.safeParse(req.body);
-    const mode = parsedBody.success ? parsedBody.data?.mode ?? 'outline' : 'outline';
+    if (!parsedBody.success) {
+      res.status(400).json({
+        error: parsedBody.error.issues[0]?.message ?? 'Invalid cleanup mode',
+      });
+      return;
+    }
+    const mode = parsedBody.data?.mode ?? 'outline';
 
     const { body } = found.note;
     if (body.trim() === '') {
@@ -465,13 +475,19 @@ const SpeakBodySchema = z
 
 notesRouter.post(
   '/:id/speak',
-  cleanupRateLimiter,
+  speakRateLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const found = await findOwnNote(req, res);
     if (!found) return;
 
     const parsedBody = SpeakBodySchema.safeParse(req.body);
-    const lang = parsedBody.success ? parsedBody.data?.lang : undefined;
+    if (!parsedBody.success) {
+      res.status(400).json({
+        error: parsedBody.error.issues[0]?.message ?? 'Invalid language',
+      });
+      return;
+    }
+    const lang = parsedBody.data?.lang;
 
     const text = [found.note.title.trim(), found.note.body.trim()]
       .filter(Boolean)
@@ -491,10 +507,6 @@ notesRouter.post(
       res.setHeader('Content-Length', String(audio.length));
       res.send(audio);
     } catch (err: unknown) {
-      if (err instanceof AiRateLimitError) {
-        res.status(204).send();
-        return;
-      }
       handleAiError(err, res);
     }
   },

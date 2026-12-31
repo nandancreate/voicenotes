@@ -107,33 +107,6 @@ export function LoginView({ initialMode = 'login' }: LoginViewProps) {
             </p>
           </div>
 
-          <div className={styles.ssoStack}>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() =>
-                setError('Use your email and password below to continue.')
-              }
-            >
-              Continue with Google
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() =>
-                setError('Use your email and password below to continue.')
-              }
-            >
-              Continue with Apple
-            </button>
-          </div>
-
-          <div className={styles.divider} aria-hidden="true">
-            <span className={styles.dividerLine} />
-            <span className="micro-label">or email</span>
-            <span className={styles.dividerLine} />
-          </div>
-
           <form className={styles.form} onSubmit={handleSubmit} noValidate>
             <div className={styles.field}>
               <label htmlFor="auth-email" className={styles.label}>

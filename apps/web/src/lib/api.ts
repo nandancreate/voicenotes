@@ -2,10 +2,13 @@ import { z } from 'zod';
 import {
   ExamSchema,
   NoteSchema,
+  StreakSchema,
   SubjectSchema,
   type Exam,
   type Note,
+  type Streak,
   type Subject,
+  type UpdateExamInput,
 } from '@voicenotes/shared';
 
 export class ApiError extends Error {
@@ -63,7 +66,10 @@ async function request<T>(
 
 const NotesResponseSchema = z.object({ notes: z.array(NoteSchema) });
 const SubjectsResponseSchema = z.object({ subjects: z.array(SubjectSchema) });
+const ExamsResponseSchema = z.object({ exams: z.array(ExamSchema) });
 const NoteResponseSchema = z.object({ note: NoteSchema });
+const StreakResponseSchema = z.object({ streak: StreakSchema });
+const ActivityDaysResponseSchema = z.object({ days: z.array(z.string()) });
 
 export function login(email: string, password: string): Promise<void> {
   return request(
@@ -103,8 +109,9 @@ export function logout(): Promise<void> {
   return request('/api/auth/logout', { method: 'POST' }, () => undefined);
 }
 
-export function getNotes(): Promise<Note[]> {
-  return request('/api/notes', { method: 'GET' }, (data) =>
+export function getNotes(options?: { summary?: boolean }): Promise<Note[]> {
+  const path = options?.summary ? '/api/notes?summary=true' : '/api/notes';
+  return request(path, { method: 'GET' }, (data) =>
     NotesResponseSchema.parse(data).notes,
   );
 }
@@ -117,7 +124,41 @@ export function getSubjects(): Promise<Subject[]> {
 
 export function getExams(): Promise<Exam[]> {
   return request('/api/exams', { method: 'GET' }, (data) =>
-    z.array(ExamSchema).parse((data as { exams: unknown[] }).exams),
+    ExamsResponseSchema.parse(data).exams,
+  );
+}
+
+export function updateExam(id: string, input: UpdateExamInput): Promise<Exam> {
+  return request(
+    `/api/exams/${id}`,
+    { method: 'PATCH', body: JSON.stringify(input) },
+    (data) => {
+      const parsed = z.object({ exam: ExamSchema }).parse(data);
+      return parsed.exam;
+    },
+  );
+}
+
+export function getStreak(today?: string): Promise<Streak> {
+  const path = today
+    ? `/api/streak?today=${encodeURIComponent(today)}`
+    : '/api/streak';
+  return request(path, { method: 'GET' }, (data) =>
+    StreakResponseSchema.parse(data).streak,
+  );
+}
+
+export function getActivityDays(): Promise<string[]> {
+  return request('/api/activity', { method: 'GET' }, (data) =>
+    ActivityDaysResponseSchema.parse(data).days,
+  );
+}
+
+export function recordActivity(day: string): Promise<void> {
+  return request(
+    '/api/activity',
+    { method: 'POST', body: JSON.stringify({ day }) },
+    () => undefined,
   );
 }
 
